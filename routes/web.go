@@ -11,10 +11,17 @@ import (
 )
 
 func Web(route *routing.Router, _ *config.Config) {
-	route.Get("/login", signin.Show).Name("login")
-	route.Middleware(middleware.ThrottlePerMinute(10).WithBucket("login")).Post("/login", signin.Store)
-	route.Post("/logout", signin.Destroy).Name("logout")
-	route.Middleware(auth.Via(signin.User)).Get("/", func(*web.Request) *web.Response {
-		return web.View("dashboard", nil)
-	}).Name("dashboard")
+	route.
+		Get("/login", signin.Show).
+		Name("login")
+	route.
+		Middleware(middleware.ThrottlePerMinute(10).WithBucket("login")).
+		Post("/login", signin.Store)
+	route.
+		Post("/logout", signin.Destroy).Name("logout")
+	route.Middleware(auth.Via(signin.User)).
+		Get("/", func(*web.Request) *web.Response {
+			return web.View("dashboard", nil)
+		}).
+		Name("dashboard")
 }
