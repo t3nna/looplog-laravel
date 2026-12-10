@@ -25,5 +25,8 @@ func Web(route *routing.Router, homeTimezone *time.Location) {
 		route.Get("/", dashboard.Show).Name("dashboard")
 		route.Post("/habits", dashboard.Create)
 		route.Post("/habits/{habit}/rename", dashboard.Rename)
+		route.Get("/habits/{habit}/days/{day}", dashboard.EditEntry)
+		route.Post("/habits/{habit}/days/{day}", dashboard.SaveEntry)
+		route.Post("/habits/{habit}/today/done", dashboard.MarkTodayDone)
 	})
 }

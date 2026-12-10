@@ -59,7 +59,7 @@ h1 {
 
 label { font-weight: 650; }
 
-input, button {
+input, button, select, textarea {
     min-height: 2.75rem;
     padding: .5rem .75rem;
     border: 1px solid #b1bdb1;
@@ -68,6 +68,16 @@ input, button {
 }
 
 input { width: 100%; }
+
+textarea { resize: vertical; }
+
+.entry-editor {
+    max-width: 34rem;
+    padding-block: 2rem;
+}
+
+.entry-editor h1 { margin-bottom: .5rem; }
+.entry-editor a { color: #27563e; }
 
 button {
     background: #27563e;
@@ -78,6 +88,12 @@ button {
 }
 
 button:hover { background: #1d4431; }
+
+button:disabled {
+    background: #536258;
+    border-color: #536258;
+    cursor: default;
+}
 
 button.secondary {
     color: #27563e;
@@ -106,6 +122,14 @@ button.secondary:hover { background: #f5f7f2; }
     overflow-wrap: anywhere;
 }
 
+.habit-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    justify-content: space-between;
+    gap: .75rem;
+}
+
 .habit-meta {
     margin: 0;
     color: #536258;
@@ -120,13 +144,14 @@ button.secondary:hover { background: #f5f7f2; }
     grid-auto-columns: minmax(1.4rem, 2.25rem);
     grid-template-rows: repeat(7, auto);
     gap: clamp(2px, .7vw, 5px);
-    padding: 0;
+    padding: 2px;
     margin: .625rem 0;
     list-style: none;
     overflow-x: auto;
 }
 
 .calendar-day {
+    position: relative;
     display: grid;
     place-items: center;
     aspect-ratio: 1;
@@ -145,6 +170,42 @@ button.secondary:hover { background: #f5f7f2; }
 }
 
 .day-month { font-size: .75em; }
+
+.calendar-link {
+    display: block;
+    border-radius: .25rem;
+    text-decoration: none;
+}
+
+.calendar-link:hover .calendar-day { border-color: #233027; }
+
+.calendar-link:focus-visible {
+    outline-color: #233027;
+    outline-offset: 0;
+    position: relative;
+    z-index: 1;
+}
+
+.done {
+    border-color: #27563e;
+    background: #32734e;
+    color: #fff;
+}
+
+.missed {
+    border-color: #a8523d;
+    background: #fae3d8;
+    color: #68291c;
+}
+
+.note-marker {
+    position: absolute;
+    inset: 2px 2px auto auto;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: currentColor;
+}
 
 .unlogged {
     border-color: #9fae9f;

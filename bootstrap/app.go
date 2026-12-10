@@ -33,6 +33,7 @@ func Options() laravel.Options {
 			Health: "/up",
 		},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
+			m.Global.Replace(middleware.TrimStrings{Except: []string{"note"}})
 			// A browser sends the JWT cookie automatically, so writes still
 			// need cross-origin protection even without a session.
 			m.Web.Remove(middleware.EncryptCookies{}, middleware.StartSession{}, middleware.ValidateCSRFToken{})

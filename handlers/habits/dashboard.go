@@ -21,11 +21,13 @@ type Dashboard struct {
 
 type habitCard struct {
 	models.Habit
-	Days []calendarDay
+	Days         []calendarDay
+	CanMarkToday bool
 }
 
 type dashboardPage struct {
 	Habits        []habitCard
+	StatusOptions []dailyStatusOption
 	Weeks         int
 	WindowStart   string
 	WindowEnd     string
@@ -102,12 +104,28 @@ func (d Dashboard) render(r *web.Request, page dashboardPage, formErr error) *we
 	}
 
 	window := latestWindow(date.TodayIn(r, d.HomeTimezone))
+	entries, err := repo.EntriesBetween(r, window.start, window.end())
+	if err != nil {
+		return web.Fail(err)
+	}
+	entriesByHabit := make(map[int64]map[date.Date]models.DailyEntry)
+	for _, entry := range entries {
+		if entriesByHabit[entry.HabitID] == nil {
+			entriesByHabit[entry.HabitID] = make(map[date.Date]models.DailyEntry)
+		}
+		entriesByHabit[entry.HabitID][entry.EntryDate] = entry
+	}
 	page.Habits = make([]habitCard, 0, len(habits))
+	page.StatusOptions = dailyStatusOptions
 	page.Weeks = calendarWeeks
 	page.WindowStart = window.start.Format("Jan 2, 2006")
-	page.WindowEnd = window.start.AddDays(calendarDays - 1).Format("Jan 2, 2006")
+	page.WindowEnd = window.end().Format("Jan 2, 2006")
 	for _, habit := range habits {
-		page.Habits = append(page.Habits, habitCard{Habit: habit, Days: window.days(habit.StartDate)})
+		page.Habits = append(page.Habits, habitCard{
+			Habit:        habit,
+			Days:         window.days(habit.StartDate, entriesByHabit[habit.ID]),
+			CanMarkToday: dayIsEligible(window.today, habit.StartDate, window.today),
+		})
 	}
 	response := web.View("dashboard", page)
 	if invalid != nil {

@@ -29,29 +29,40 @@
         </form>
         {{range .Habits}}
         <section class="card habit-card" aria-labelledby="habit-{{.ID}}">
-            <header>
-                <h2 id="habit-{{.ID}}">{{.Name}}</h2>
-                <p class="habit-meta">Started <time datetime="{{.StartDate}}">{{.StartDate}}</time></p>
+            <header class="habit-header">
+                <div>
+                    <h2 id="habit-{{.ID}}">{{.Name}}</h2>
+                    <p class="habit-meta">Started <time datetime="{{.StartDate}}">{{.StartDate}}</time></p>
+                </div>
+                <form method="post" action="/habits/{{.ID}}/today/done">
+                    <button type="submit"{{if not .CanMarkToday}} disabled{{end}}>Mark today done<span class="visually-hidden"> for {{.Name}}</span></button>
+                </form>
             </header>
             <figure class="habit-calendar" aria-labelledby="calendar-{{.ID}}">
                 <figcaption class="habit-meta" id="calendar-{{.ID}}">
                     Latest {{$.Weeks}} weeks · {{$.WindowStart}} – {{$.WindowEnd}}
                 </figcaption>
                 <ol class="calendar-days" role="list">
+                    {{$habitID := .ID}}
                     {{range .Days}}
                     <li>
+                        {{if .Editable}}<a class="calendar-link" href="/habits/{{$habitID}}/days/{{.Date}}" aria-label="{{.Label}}">{{end}}
                         <time datetime="{{.Date}}" title="{{.Label}}" class="calendar-day {{.State}}">
                             <span class="day-date" aria-hidden="true">
                                 <span class="day-month">{{.Date.Format "Jan"}}</span>
                                 <span>{{.Date.Day}}</span>
                             </span>
-                            <span class="visually-hidden">{{.Label}}</span>
+                            {{if .HasNote}}<span class="note-marker" aria-hidden="true"></span>{{end}}
+                            {{if not .Editable}}<span class="visually-hidden">{{.Label}}</span>{{end}}
                         </time>
+                        {{if .Editable}}</a>{{end}}
                     </li>
                     {{end}}
                 </ol>
                 <ul class="calendar-legend" role="list" aria-label="Day states">
-                    <li><span class="unlogged" aria-hidden="true"></span> Unlogged</li>
+                    {{range $.StatusOptions}}
+                    <li><span class="{{.State}}" aria-hidden="true"></span> {{.Label}}</li>
+                    {{end}}
                     <li><span class="before-start" aria-hidden="true"></span> Before habit started</li>
                     <li><span class="future" aria-hidden="true"></span> Future date</li>
                 </ul>
