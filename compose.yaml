@@ -1,0 +1,18 @@
+services:
+  app:
+    build: .
+    environment:
+      APP_NAME: Looplog
+      APP_ENV: production
+      APP_KEY: "${APP_KEY:?Set APP_KEY in .env before running Compose}"
+      APP_URL: "http://127.0.0.1:${LOOPLOG_PORT:-8000}"
+      DATABASE_URL: "sqlite:storage/looplog.sqlite"
+      CACHE_STORE: memory
+      LOG_CHANNEL: stderr
+    ports:
+      - "127.0.0.1:${LOOPLOG_PORT:-8000}:8000"
+    volumes:
+      - data:/app/storage
+
+volumes:
+  data:

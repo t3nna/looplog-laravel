@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in · Looplog</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="shell">
+            <a class="wordmark" href="/">Looplog</a>
+        </div>
+    </header>
+    <main class="sign-in">
+        <h1>Sign in</h1>
+        <form class="card" method="post" action="/login">
+            <div class="field">
+                <label for="email">Email address</label>
+                <input id="email" name="email" type="text" inputmode="email" autocomplete="username" value="{{.}}" required>
+                {{with error "email"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+            </div>
+            <div class="field">
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
+                {{with error "password"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+            </div>
+            <button type="submit">Sign in</button>
+        </form>
+    </main>
+</body>
+</html>

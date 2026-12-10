@@ -1,0 +1,12 @@
+*
+!go.mod
+!go.sum
+!main.go
+!bootstrap/
+!commands/
+!database/
+!handlers/
+!models/
+!public/
+!resources/
+!routes/

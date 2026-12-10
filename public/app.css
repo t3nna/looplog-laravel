@@ -1,0 +1,100 @@
+:root {
+    color: #233027;
+    background: #f5f7f2;
+    font: 16px/1.5 system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; }
+
+.shell {
+    width: min(100% - 2.5rem, 68rem);
+    margin-inline: auto;
+}
+
+.site-header {
+    background: #fff;
+    border-bottom: 1px solid #dfe5dc;
+}
+
+.site-header .shell {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 4.25rem;
+}
+
+.wordmark {
+    color: #27563e;
+    font-size: 1.25rem;
+    font-weight: 750;
+    text-decoration: none;
+}
+
+.sign-in {
+    width: min(100% - 2.5rem, 26rem);
+    margin: 3.5rem auto;
+}
+
+.dashboard { padding-block: 3rem; }
+
+h1 {
+    margin: 0 0 1.25rem;
+    font-size: clamp(1.8rem, 5vw, 2.5rem);
+    line-height: 1.15;
+    letter-spacing: -.035em;
+}
+
+.card {
+    display: grid;
+    gap: 1.25rem;
+    background: #fff;
+    border: 1px solid #dfe5dc;
+    border-radius: .75rem;
+    padding: clamp(1rem, 5vw, 1.75rem);
+}
+
+.field { display: grid; gap: .375rem; }
+
+label { font-weight: 650; }
+
+input, button {
+    min-height: 2.75rem;
+    padding: .5rem .75rem;
+    border: 1px solid #b1bdb1;
+    border-radius: .4rem;
+    font: inherit;
+}
+
+input { width: 100%; }
+
+button {
+    background: #27563e;
+    border-color: #27563e;
+    color: #fff;
+    cursor: pointer;
+    font-weight: 650;
+}
+
+button:hover { background: #1d4431; }
+
+button.secondary {
+    color: #27563e;
+    background: #fff;
+    border-color: #b1bdb1;
+}
+
+button.secondary:hover { background: #f5f7f2; }
+
+:focus-visible {
+    outline: 2px solid #147550;
+    outline-offset: 3px;
+}
+
+.form-error {
+    margin: 0;
+    color: #9c2929;
+}
+
+.empty-state p { margin: 0; }
