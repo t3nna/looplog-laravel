@@ -7,19 +7,25 @@
     <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-    <header class="site-header">
-        <div class="shell">
-            <a class="wordmark" href="/">Looplog</a>
-            <form method="post" action="/logout">
-                <button class="secondary" type="submit">Sign out</button>
-            </form>
-        </div>
-    </header>
+    {{template "member_header" .}}
     <main class="shell entry-editor">
-        <p><a href="/">Back to my habits</a></p>
+        <p><a href="{{.Back.URL}}">{{.Back.Label}}</a></p>
         <h1>{{.Habit.Name}}</h1>
         <p><time datetime="{{.Day}}">{{.DateLabel}}</time></p>
-        <form class="card" method="post" action="/habits/{{.Habit.ID}}/days/{{.Day}}">
+        {{if .Habit.ArchivedOn}}
+        <p class="habit-meta">Archived habit · Read-only entry</p>
+        <dl class="card archived-entry">
+            <div class="field">
+                <dt>Daily status</dt>
+                <dd>{{.StatusLabel}}</dd>
+            </div>
+            <div class="field">
+                <dt>Daily note</dt>
+                <dd class="archived-note">{{with .Note}}{{.}}{{else}}No note saved.{{end}}</dd>
+            </div>
+        </dl>
+        {{else}}
+        <form class="card" method="post">
             <input type="hidden" name="original_status" value="{{.OriginalStatus}}">
             <input type="hidden" name="original_note_hash" value="{{.OriginalNoteHash}}">
             <div class="field">
@@ -39,6 +45,7 @@
             </div>
             <button type="submit">Save entry</button>
         </form>
+        {{end}}
     </main>
 </body>
 </html>

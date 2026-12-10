@@ -2,10 +2,14 @@ package habits
 
 import (
 	"cmp"
+	"net/http"
+	"time"
 
 	"go.laravel.com/date"
+	"go.laravel.com/web"
 
 	"app/models"
+	"app/repositories"
 )
 
 const (
@@ -21,12 +25,23 @@ type calendarWindow struct {
 	today date.Date
 }
 
+type habitCalendar struct {
+	models.Habit
+	Days          []calendarDay
+	StatusOptions []dailyStatusOption
+	Caption       string
+	EarlierStart  string
+	LaterStart    string
+	DayWindow     string
+	ShowLatest    bool
+}
+
 type calendarDay struct {
-	Date     date.Date
-	Label    string
-	State    string
-	Editable bool
-	HasNote  bool
+	Date    date.Date
+	Label   string
+	State   string
+	CanOpen bool
+	HasNote bool
 }
 
 type dailyStatusOption struct {
@@ -72,32 +87,141 @@ func (w calendarWindow) end() date.Date {
 	return w.start.AddDays(calendarDays - 1)
 }
 
-func (w calendarWindow) days(startDate date.Date, entries map[date.Date]models.DailyEntry) []calendarDay {
+func (w calendarWindow) containing(day date.Date) calendarWindow {
+	daysBefore := day.DaysUntil(w.start)
+	if daysBefore > 0 {
+		windowsBack := (daysBefore-1)/calendarDays + 1
+		w.start = w.start.AddDays(-windowsBack * calendarDays)
+	}
+	return w
+}
+
+func (latest calendarWindow) selectWindow(startText string, habitStart date.Date) (calendarWindow, bool) {
+	if startText == "" {
+		return latest, true
+	}
+	start, err := date.Parse(startText)
+	if err != nil || start.String() != startText || start.Weekday() != time.Monday || start.After(latest.start) {
+		return calendarWindow{}, false
+	}
+	window := calendarWindow{start: start, today: latest.today}
+	return window, !window.end().Before(habitStart)
+}
+
+func (w calendarWindow) calendar(habit models.Habit, latest calendarWindow, entries map[date.Date]models.DailyEntry) habitCalendar {
+	label := "Latest 12 weeks"
+	isLatest := w.start == latest.start
+	if !isLatest {
+		label = "12-week window"
+	}
+	calendar := habitCalendar{
+		Habit:         habit,
+		Days:          w.days(habit, entries),
+		StatusOptions: dailyStatusOptions,
+		Caption:       label + " · " + w.start.Format("Jan 2, 2006") + " – " + w.end().Format("Jan 2, 2006"),
+	}
+	if habit.StartDate.Before(w.start) {
+		calendar.EarlierStart = w.start.AddDays(-calendarDays).String()
+	}
+	nextStart := w.start.AddDays(calendarDays)
+	if !nextStart.After(latest.start) {
+		calendar.LaterStart = nextStart.String()
+	} else if !isLatest {
+		calendar.ShowLatest = true
+	}
+	return calendar
+}
+
+func (d Dashboard) Calendar(r *web.Request) *web.Response {
+	habitID, err := r.PathInt("habit")
+	if err != nil {
+		return web.Fail(err)
+	}
+	repo := repositories.Habits{OwnerID: models.CurrentUser(r).ID}
+	habit, err := repo.Find(r, habitID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	latest, err := latestHabitWindow(r, repo, habit, date.TodayIn(r, d.HomeTimezone))
+	if err != nil {
+		return web.Fail(err)
+	}
+	window, ok := latest.selectWindow(r.URL.Query().Get("start"), habit.StartDate)
+	if !ok {
+		return web.Abort(http.StatusNotFound)
+	}
+
+	entries, err := repo.HabitEntriesBetween(r, habit.ID, window.start, window.end())
+	if err != nil {
+		return web.Fail(err)
+	}
+	entriesByDate := make(map[date.Date]models.DailyEntry, len(entries))
+	for _, entry := range entries {
+		entriesByDate[entry.EntryDate] = entry
+	}
+	calendar := window.calendar(habit, latest, entriesByDate)
+	calendar.DayWindow = window.start.String()
+	return web.View("habit_history", calendar)
+}
+
+func latestHabitWindow(r *web.Request, repo repositories.Habits, habit models.Habit, today date.Date) (calendarWindow, error) {
+	if habit.ArchivedOn == nil {
+		return latestWindow(today), nil
+	}
+	// Keep the most recent archived window anchored to when tracking stopped.
+	// After a timezone change, a saved date can be later than the archive date.
+	end := *habit.ArchivedOn
+	lastEntry, err := repo.LastRecordedDate(r, habit.ID)
+	if err != nil {
+		return calendarWindow{}, err
+	}
+	if lastEntry != nil && lastEntry.After(end) {
+		end = *lastEntry
+	}
+	window := latestWindow(end)
+	window.today = today
+	return window, nil
+}
+
+func isRecorded(entry models.DailyEntry) bool {
+	return entry.Status != nil || entry.Note != nil
+}
+
+func canReadArchivedDay(habit models.Habit, day date.Date, entry models.DailyEntry) bool {
+	return !day.Before(habit.StartDate) && (!day.After(*habit.ArchivedOn) || isRecorded(entry))
+}
+
+func (w calendarWindow) days(habit models.Habit, entries map[date.Date]models.DailyEntry) []calendarDay {
 	days := make([]calendarDay, 0, calendarDays)
 	for offset := range calendarDays {
 		day := w.start.AddDays(offset)
 		entry := entries[day]
 		hasNote := entry.Note != nil
-		editable := dayIsEligible(day, startDate, w.today)
+		canOpen := dayIsEligible(day, habit.StartDate, w.today)
+		if habit.ArchivedOn != nil {
+			canOpen = canReadArchivedDay(habit, day, entry)
+		}
 		status := calendarStatus(valueOrEmpty(entry.Status))
 		state, label := status.State(), status.Label
 		switch {
-		case day.After(w.today) && entry.Status == nil && !hasNote:
+		case habit.ArchivedOn != nil && !canOpen && !day.Before(habit.StartDate):
+			state, label = "after-archive", "After habit was archived"
+		case day.After(w.today) && !isRecorded(entry) && habit.ArchivedOn == nil:
 			state, label = "future", "Future date"
 		case day.After(w.today):
 			label += " · Future date"
-		case day.Before(startDate):
+		case day.Before(habit.StartDate):
 			state, label = "before-start", "Before habit started"
 		}
 		if hasNote {
 			label += " · Has note"
 		}
 		days = append(days, calendarDay{
-			Date:     day,
-			Label:    day.Format(calendarDateFormat) + " · " + label,
-			State:    state,
-			Editable: editable,
-			HasNote:  hasNote,
+			Date:    day,
+			Label:   day.Format(calendarDateFormat) + " · " + label,
+			State:   state,
+			CanOpen: canOpen,
+			HasNote: hasNote,
 		})
 	}
 	return days

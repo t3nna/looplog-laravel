@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{.Name}} · Calendar · Looplog</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+    {{template "member_header" .}}
+    <main class="shell dashboard">
+        <p>{{if .ArchivedOn}}<a href="/archive">Back to archive</a>{{else}}<a href="/">Back to my habits</a>{{end}}</p>
+        <section class="card habit-card" aria-labelledby="habit-{{.ID}}">
+            <header>
+                <h1 id="habit-{{.ID}}">{{.Name}}</h1>
+                <p class="habit-meta">Started <time datetime="{{.StartDate}}">{{.StartDate}}</time></p>
+                {{with .ArchivedOn}}<p class="habit-meta">Archived <time datetime="{{.}}">{{.}}</time></p>{{end}}
+            </header>
+            {{template "habit_calendar" .}}
+        </section>
+    </main>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<figure class="habit-calendar" aria-labelledby="calendar-{{.ID}}">
+    <figcaption class="habit-meta" id="calendar-{{.ID}}">
+        {{.Caption}}
+    </figcaption>
+    <ol class="calendar-days" role="list">
+        {{$habitID := .ID}}
+        {{$dayWindow := .DayWindow}}
+        {{range .Days}}
+        <li>
+            {{if .CanOpen}}<a class="calendar-link" href="/habits/{{$habitID}}/days/{{.Date}}{{with $dayWindow}}?start={{.}}{{end}}" aria-label="{{.Label}}">{{end}}
+            <time datetime="{{.Date}}" title="{{.Label}}" class="calendar-day {{.State}}">
+                <span class="day-date" aria-hidden="true">
+                    <span class="day-month">{{.Date.Format "Jan"}}</span>
+                    <span>{{.Date.Day}}</span>
+                </span>
+                {{if .HasNote}}<span class="note-marker" aria-hidden="true"></span>{{end}}
+                {{if not .CanOpen}}<span class="visually-hidden">{{.Label}}</span>{{end}}
+            </time>
+            {{if .CanOpen}}</a>{{end}}
+        </li>
+        {{end}}
+    </ol>
+    <ul class="calendar-legend" role="list" aria-label="Day states">
+        {{range $.StatusOptions}}
+        <li><span class="{{.State}}" aria-hidden="true"></span> {{.Label}}</li>
+        {{end}}
+        <li><span class="before-start" aria-hidden="true"></span> Before habit started</li>
+        {{if .ArchivedOn}}
+        <li><span class="after-archive" aria-hidden="true"></span> After habit was archived</li>
+        {{else}}
+        <li><span class="future" aria-hidden="true"></span> Future date</li>
+        {{end}}
+    </ul>
+</figure>
+{{if or .EarlierStart .LaterStart .ShowLatest}}
+<nav class="calendar-navigation" aria-label="Calendar windows for {{.Name}}">
+    {{with .EarlierStart}}<a href="{{route "habit.calendar" "habit" $.ID "start" .}}">Earlier 12 weeks</a>{{end}}
+    {{with .LaterStart}}<a href="{{route "habit.calendar" "habit" $.ID "start" .}}">Later 12 weeks</a>{{end}}
+    {{if .ShowLatest}}<a href="{{route "habit.calendar" "habit" .ID}}">Latest 12 weeks</a>{{end}}
+</nav>
+{{end}}

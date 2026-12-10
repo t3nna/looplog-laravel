@@ -11,8 +11,18 @@ import (
 	"app/models"
 )
 
-func (repo Habits) EntriesBetween(ctx context.Context, start, end date.Date) ([]models.DailyEntry, error) {
-	return repo.entries().WhereBetween("entry_date", start, end).Get(ctx)
+func (repo Habits) ActiveEntriesBetween(ctx context.Context, start, end date.Date) ([]models.DailyEntry, error) {
+	return model.Query[models.DailyEntry]().WhereIn("habit_id", repo.active().Select("id")).
+		WhereBetween("entry_date", start, end).Get(ctx)
+}
+
+func (repo Habits) HabitEntriesBetween(ctx context.Context, habitID int64, start, end date.Date) ([]models.DailyEntry, error) {
+	return repo.entries().WhereEq("habit_id", habitID).WhereBetween("entry_date", start, end).Get(ctx)
+}
+
+func (repo Habits) LastRecordedDate(ctx context.Context, habitID int64) (*date.Date, error) {
+	return repo.entries().WhereEq("habit_id", habitID).
+		WhereRaw("(status IS NOT NULL OR note IS NOT NULL)").Max[*date.Date](ctx, "entry_date")
 }
 
 func (repo Habits) Entry(ctx context.Context, habitID int64, day date.Date) (models.DailyEntry, error) {
@@ -35,14 +45,14 @@ func (repo Habits) SaveEntry(ctx context.Context, habitID int64, day date.Date, 
 		return true, nil
 	}
 
-	// Scope both insertion and conflict updates to an owned habit. The upsert
+	// Scope both insertion and conflict updates to an active, owned habit. The upsert
 	// changes only submitted fields so simultaneous edits to different fields compose.
 	now := date.Now(ctx)
 	result, err := db.Exec(ctx, `
 		INSERT INTO daily_entries (habit_id, entry_date, status, note, created_at, updated_at)
 		SELECT id, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?
 		FROM habits
-		WHERE id = ? AND user_id = ?
+		WHERE id = ? AND user_id = ? AND archived_on IS NULL
 		ON CONFLICT (habit_id, entry_date) DO UPDATE SET
 			status = CASE WHEN ? THEN excluded.status ELSE daily_entries.status END,
 			note = CASE WHEN ? THEN excluded.note ELSE daily_entries.note END,

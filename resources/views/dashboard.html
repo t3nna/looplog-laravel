@@ -7,14 +7,7 @@
     <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-    <header class="site-header">
-        <div class="shell">
-            <a class="wordmark" href="/">Looplog</a>
-            <form method="post" action="/logout">
-                <button class="secondary" type="submit">Sign out</button>
-            </form>
-        </div>
-    </header>
+    {{template "member_header" .}}
     <main class="shell dashboard">
         <h1>My habits</h1>
         <form class="card habit-form" method="post" action="/habits">
@@ -38,35 +31,7 @@
                     <button type="submit"{{if not .CanMarkToday}} disabled{{end}}>Mark today done<span class="visually-hidden"> for {{.Name}}</span></button>
                 </form>
             </header>
-            <figure class="habit-calendar" aria-labelledby="calendar-{{.ID}}">
-                <figcaption class="habit-meta" id="calendar-{{.ID}}">
-                    Latest {{$.Weeks}} weeks · {{$.WindowStart}} – {{$.WindowEnd}}
-                </figcaption>
-                <ol class="calendar-days" role="list">
-                    {{$habitID := .ID}}
-                    {{range .Days}}
-                    <li>
-                        {{if .Editable}}<a class="calendar-link" href="/habits/{{$habitID}}/days/{{.Date}}" aria-label="{{.Label}}">{{end}}
-                        <time datetime="{{.Date}}" title="{{.Label}}" class="calendar-day {{.State}}">
-                            <span class="day-date" aria-hidden="true">
-                                <span class="day-month">{{.Date.Format "Jan"}}</span>
-                                <span>{{.Date.Day}}</span>
-                            </span>
-                            {{if .HasNote}}<span class="note-marker" aria-hidden="true"></span>{{end}}
-                            {{if not .Editable}}<span class="visually-hidden">{{.Label}}</span>{{end}}
-                        </time>
-                        {{if .Editable}}</a>{{end}}
-                    </li>
-                    {{end}}
-                </ol>
-                <ul class="calendar-legend" role="list" aria-label="Day states">
-                    {{range $.StatusOptions}}
-                    <li><span class="{{.State}}" aria-hidden="true"></span> {{.Label}}</li>
-                    {{end}}
-                    <li><span class="before-start" aria-hidden="true"></span> Before habit started</li>
-                    <li><span class="future" aria-hidden="true"></span> Future date</li>
-                </ul>
-            </figure>
+            {{template "habit_calendar" .}}
             {{ $editing := eq $.RenameID .ID }}
             <details class="rename-habit"{{if $editing}} open{{end}}>
                 <summary>Rename<span class="visually-hidden"> {{.Name}}</span></summary>
@@ -81,6 +46,9 @@
                     {{end}}
                 </form>
             </details>
+            <form method="post" action="/habits/{{.ID}}/archive">
+                <button class="secondary" type="submit">Archive habit<span class="visually-hidden"> {{.Name}}</span></button>
+            </form>
         </section>
         {{else}}
         <div class="card empty-state">
