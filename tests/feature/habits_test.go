@@ -1,9 +1,9 @@
 package feature_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -16,97 +16,52 @@ import (
 	"app/tests"
 )
 
-func TestOwnerCanCreateSeveralHabitsAndSeeThemAfterReloading(t *testing.T) {
-	client := tests.New(t).WithoutRedirects()
-	provisionOwner(client)
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
+const dashboardAPI = "/api/dashboard"
 
-	client.Post("/habits", habitName("  Reading  ")).AssertStatus(http.StatusSeeOther).AssertRedirect("/")
-	client.Post("/habits", habitName("Skateboarding")).AssertStatus(http.StatusSeeOther).AssertRedirect("/")
-
-	client.Get("/").AssertOK().AssertSee("Reading").AssertSee("Skateboarding").AssertDontSee("  Reading  ")
+type habitJSON struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	StartDate    string `json:"startDate"`
+	ArchivedOn   string `json:"archivedOn"`
+	TodayStatus  string `json:"todayStatus"`
+	CanMarkToday bool   `json:"canMarkToday"`
 }
 
-func TestEachHabitShowsTheLatestTwelveWeeksInTheHomeTimezone(t *testing.T) {
-	// This instant is still Sunday in UTC and already Monday in Warsaw.
-	client := tests.New(t).WithoutRedirects().TravelTo(time.Date(2030, 3, 31, 22, 30, 0, 0, time.UTC))
-	provisionOwner(client)
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	client.Post("/habits", habitName("Reading")).AssertRedirect("/")
-	client.Post("/habits", habitName("Skateboarding")).AssertRedirect("/")
+type dashboardJSON struct {
+	Today    string            `json:"today"`
+	Habits   []habitJSON       `json:"habits"`
+	Activity []activityDayJSON `json:"activity"`
+}
 
-	page := client.Get("/").AssertOK().
-		AssertSeeHTML(`<time datetime="2030-04-01">2030-04-01</time>`).
-		AssertSee("Sunday, March 31, 2030 · Before habit started").
-		AssertSee("Monday, April 1, 2030 · Unlogged").
-		AssertSee("Tuesday, April 2, 2030 · Future date")
-	days := regexp.MustCompile(`<time datetime="([0-9-]+)" title=`).FindAllStringSubmatch(page.Body, -1)
-	if len(days) != 168 {
-		t.Fatalf("got %d day squares, want 84 in each of two calendars", len(days))
+type activityDayJSON struct {
+	Date    string `json:"date"`
+	Done    int    `json:"done"`
+	Tracked int    `json:"tracked"`
+}
+
+func decode[T any](t *testing.T, body string) T {
+	t.Helper()
+	var value T
+	if err := json.Unmarshal([]byte(body), &value); err != nil {
+		t.Fatalf("decode response: %v", err)
 	}
-	firstDay := time.Date(2030, 1, 14, 0, 0, 0, 0, time.UTC)
-	for i, match := range days {
-		want := firstDay.AddDate(0, 0, i%84).Format(time.DateOnly)
-		if match[1] != want {
-			t.Fatalf("day square %d shows %s, want %s", i+1, match[1], want)
-		}
-	}
+	return value
 }
 
-func TestRenamingAHabitKeepsItsIdentityAndStartDate(t *testing.T) {
-	client := tests.New(t).WithoutRedirects().TravelTo(time.Date(2030, 8, 1, 21, 50, 0, 0, time.UTC))
-	provisionOwner(client)
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	client.Post("/habits", habitName("Reading")).AssertRedirect("/")
-
-	action := renameAction(t, client.Get("/").AssertOK().Body)
-	client.Travel(30*time.Minute).Post(action, habitName("Morning reading")).
-		AssertStatus(http.StatusSeeOther).AssertRedirect("/")
-	page := client.Get("/").AssertOK().AssertSee("Morning reading").AssertDontSee("Reading").
-		AssertSeeHTML(`<time datetime="2030-08-01">2030-08-01</time>`).
-		AssertSee("Friday, August 2, 2030 · Unlogged")
-	if got := renameAction(t, page.Body); got != action {
-		t.Errorf("renamed habit uses action %s, want the original action %s", got, action)
-	}
+func signIn(client *laraveltest.Client) {
+	client.Post("/api/login", credentials(testPassword)).AssertStatus(http.StatusNoContent)
 }
 
-func TestHabitStartDateUsesTheConfiguredHomeTimezone(t *testing.T) {
-	client := tests.New(t, laraveltest.Env(map[string]string{"LOOPLOG_HOME_TIMEZONE": "America/Los_Angeles"})).
-		WithoutRedirects().TravelTo(time.Date(2030, 4, 1, 1, 0, 0, 0, time.UTC))
-	provisionOwner(client)
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	client.Post("/habits", habitName("Reading")).AssertRedirect("/")
-
-	client.Get("/").AssertOK().AssertSeeHTML(`<time datetime="2030-03-31">2030-03-31</time>`).
-		AssertSee("Sunday, March 31, 2030 · Unlogged")
+func signOut(client *laraveltest.Client) {
+	client.Post("/api/logout", nil).AssertStatus(http.StatusNoContent)
 }
 
-func TestHabitFormsRejectInvalidNames(t *testing.T) {
-	client := tests.New(t).WithoutRedirects()
-	provisionOwner(client)
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
-
-	client.Post("/habits", habitName(" \t ")).AssertStatus(http.StatusUnprocessableEntity).
-		AssertSee("The name field is required.")
-	client.Get("/").AssertOK().AssertSee("Your habits will appear here.")
-
-	client.Post("/habits", habitName("Reading")).AssertRedirect("/")
-	action := renameAction(t, client.Get("/").AssertOK().Body)
-	client.Post(action, habitName(strings.Repeat("a", 121))).AssertStatus(http.StatusUnprocessableEntity).
-		AssertSee("120 characters").AssertSeeHTML(`<details class="rename-habit" open>`)
-	client.Get("/").AssertOK().AssertSee("Reading")
+func createHabit(client *laraveltest.Client, name string) {
+	client.PostJSON("/api/habits", map[string]string{"name": name}).AssertStatus(http.StatusNoContent)
 }
 
-func TestHabitDashboardAndRenamingAreScopedToTheSignedInAccount(t *testing.T) {
-	client := tests.New(t).WithoutRedirects()
-	provisionOwner(client)
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	client.Post("/habits", habitName("Private reading")).AssertRedirect("/")
-	ownerRename := renameAction(t, client.Get("/").AssertOK().Body)
-	client.Post("/logout", nil).AssertRedirect("/login")
-
-	// The setup command only provisions one account. Add a second test user to
-	// exercise the account boundary through the regular sign-in flow.
+func otherUser(t *testing.T, client *laraveltest.Client) {
+	t.Helper()
 	ctx := client.Context()
 	password, err := hash.Make(ctx, testPassword)
 	if err != nil {
@@ -116,42 +71,112 @@ func TestHabitDashboardAndRenamingAreScopedToTheSignedInAccount(t *testing.T) {
 	if err := model.Create(ctx, &other); err != nil {
 		t.Fatal(err)
 	}
-	client.Post("/login", url.Values{"email": {other.Email}, "password": {testPassword}}).AssertRedirect("/")
-	client.Post("/habits", habitName("Other exercise")).AssertRedirect("/")
-	client.Get("/").AssertOK().AssertSee("Other exercise").AssertDontSee("Private reading").AssertDontSee(ownerRename)
-	client.Post(ownerRename, habitName("Changed reading")).AssertNotFound()
-	client.Post(ownerRename, habitName("")).AssertNotFound()
+	client.Post("/api/login", url.Values{"email": {other.Email}, "password": {testPassword}}).AssertStatus(http.StatusNoContent)
+}
 
-	client.Post("/logout", nil).AssertRedirect("/login")
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	client.Get("/").AssertOK().AssertSee("Private reading").AssertDontSee("Changed reading").AssertDontSee("Other exercise")
+func crossOrigin(client *laraveltest.Client) *laraveltest.Client {
+	return client.WithHeader("Sec-Fetch-Site", "cross-site").WithHeader("Origin", "http://other.example.test")
+}
+
+func TestOwnerCanCreateSeveralHabitsAndSeeThemAfterReloading(t *testing.T) {
+	client := tests.New(t).WithoutRedirects()
+	provisionOwner(client)
+	signIn(client)
+	createHabit(client, "  Reading  ")
+	createHabit(client, "Skateboarding")
+
+	h := decode[dashboardJSON](t, client.Get(dashboardAPI).AssertOK().Body).Habits
+	if len(h) != 2 || h[0].Name != "Reading" || h[1].Name != "Skateboarding" {
+		t.Fatalf("unexpected habits: %+v", h)
+	}
+}
+
+func TestEachHabitShowsTheLatestTwelveWeeksInTheHomeTimezone(t *testing.T) {
+	client := tests.New(t).WithoutRedirects().TravelTo(time.Date(2030, 3, 31, 22, 30, 0, 0, time.UTC))
+	provisionOwner(client)
+	signIn(client)
+	createHabit(client, "Reading")
+	createHabit(client, "Skateboarding")
+
+	for _, path := range []string{"/api/habits/1/calendar", "/api/habits/2/calendar"} {
+		calendar := decode[calendarJSON](t, client.Get(path).AssertOK().Body)
+		assertCalendarDays(t, calendar, "2030-01-14")
+		if calendar.Habit.StartDate != "2030-04-01" || calendar.Today != "2030-04-01" {
+			t.Fatalf("unexpected Warsaw dates: %+v, today %s", calendar.Habit, calendar.Today)
+		}
+		assertDayState(t, calendar, "2030-03-31", "before-start", false, false)
+		assertDayState(t, calendar, "2030-04-01", "unlogged", true, false)
+		assertDayState(t, calendar, "2030-04-02", "future", false, false)
+	}
+}
+
+func TestRenamingAHabitKeepsItsIdentityAndStartDate(t *testing.T) {
+	client := tests.New(t).WithoutRedirects().TravelTo(time.Date(2030, 8, 1, 21, 50, 0, 0, time.UTC))
+	provisionOwner(client)
+	signIn(client)
+	createHabit(client, "Reading")
+	before := decode[dashboardJSON](t, client.Get(dashboardAPI).AssertOK().Body).Habits[0]
+
+	client.Travel(30*time.Minute).PostJSON("/api/habits/1/rename", map[string]string{"name": "Morning reading"}).AssertStatus(http.StatusNoContent)
+	after := decode[dashboardJSON](t, client.Get(dashboardAPI).AssertOK().Body).Habits[0]
+	if after.Name != "Morning reading" || after.ID != before.ID || after.StartDate != "2030-08-01" {
+		t.Fatalf("rename changed unexpected fields: before %+v, after %+v", before, after)
+	}
+}
+
+func TestHabitStartDateUsesTheConfiguredHomeTimezone(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"LOOPLOG_HOME_TIMEZONE": "America/Los_Angeles"})).
+		WithoutRedirects().TravelTo(time.Date(2030, 4, 1, 1, 0, 0, 0, time.UTC))
+	provisionOwner(client)
+	signIn(client)
+	createHabit(client, "Reading")
+	dashboard := decode[dashboardJSON](t, client.Get(dashboardAPI).AssertOK().Body)
+	if dashboard.Today != "2030-03-31" || dashboard.Habits[0].StartDate != dashboard.Today {
+		t.Fatalf("unexpected Los Angeles dates: %+v, today %s", dashboard.Habits[0], dashboard.Today)
+	}
+}
+
+func TestHabitFormsRejectInvalidNames(t *testing.T) {
+	client := tests.New(t).WithoutRedirects()
+	provisionOwner(client)
+	signIn(client)
+	client.PostJSON("/api/habits", map[string]string{"name": " \t "}).AssertStatus(http.StatusUnprocessableEntity).
+		AssertSee("The name field is required.")
+	client.Get(dashboardAPI).AssertOK().AssertSeeHTML(`"habits":[]`)
+
+	createHabit(client, "Reading")
+	client.PostJSON("/api/habits/1/rename", map[string]string{"name": strings.Repeat("a", 121)}).
+		AssertStatus(http.StatusUnprocessableEntity).AssertSee("120 characters")
+	client.Get(dashboardAPI).AssertOK().AssertSee("Reading")
+}
+
+func TestHabitDashboardAndRenamingAreScopedToTheSignedInAccount(t *testing.T) {
+	client := tests.New(t).WithoutRedirects()
+	provisionOwner(client)
+	signIn(client)
+	createHabit(client, "Private reading")
+	signOut(client)
+
+	otherUser(t, client)
+	createHabit(client, "Other exercise")
+	client.Get(dashboardAPI).AssertOK().AssertSee("Other exercise").AssertDontSee("Private reading")
+	for _, name := range []string{"Changed reading", ""} {
+		client.PostJSON("/api/habits/1/rename", map[string]string{"name": name}).AssertNotFound()
+	}
+	signOut(client)
+	signIn(client)
+	client.Get(dashboardAPI).AssertOK().AssertSee("Private reading").AssertDontSee("Other exercise").AssertDontSee("Changed reading")
 }
 
 func TestHabitWritesRequireSignInAndSameOrigin(t *testing.T) {
 	client := tests.New(t).WithoutRedirects()
 	provisionOwner(client)
-	client.Post("/habits", habitName("Guest habit")).AssertRedirect("/login")
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	client.Post("/habits", habitName("Reading")).AssertRedirect("/")
-	action := renameAction(t, client.Get("/").AssertOK().Body)
+	client.PostJSON("/api/habits", map[string]string{"name": "Guest habit"}).AssertStatus(http.StatusUnauthorized)
+	signIn(client)
+	createHabit(client, "Reading")
 
-	crossOrigin := client.WithHeader("Sec-Fetch-Site", "cross-site").
-		WithHeader("Origin", "http://other.example.test")
-	crossOrigin.Post("/habits", habitName("Cross-origin habit")).AssertForbidden()
-	crossOrigin.Post(action, habitName("Cross-origin rename")).AssertForbidden()
-	client.Post("/logout", nil).AssertRedirect("/login")
-	client.Post(action, habitName("Guest rename")).AssertRedirect("/login")
-}
-
-func renameAction(t *testing.T, body string) string {
-	t.Helper()
-	actions := regexp.MustCompile(`action="(/habits/[0-9]+/rename)"`).FindAllStringSubmatch(body, -1)
-	if len(actions) != 1 {
-		t.Fatalf("got %d rename forms, want one", len(actions))
-	}
-	return actions[0][1]
-}
-
-func habitName(name string) url.Values {
-	return url.Values{"name": {name}}
+	crossOrigin(client).PostJSON("/api/habits", map[string]string{"name": "Cross-origin habit"}).AssertForbidden()
+	crossOrigin(client).PostJSON("/api/habits/1/rename", map[string]string{"name": "Cross-origin rename"}).AssertForbidden()
+	signOut(client)
+	client.PostJSON("/api/habits/1/rename", map[string]string{"name": "Guest rename"}).AssertStatus(http.StatusUnauthorized)
 }

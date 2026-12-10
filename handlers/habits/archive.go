@@ -16,7 +16,11 @@ func (d Dashboard) ArchiveIndex(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return web.View("archive", habits)
+	archived := make([]habitSummary, 0, len(habits))
+	for _, habit := range habits {
+		archived = append(archived, summarize(habit))
+	}
+	return web.JSON(archived)
 }
 
 func (d Dashboard) Archive(r *web.Request) *web.Response {
@@ -32,5 +36,5 @@ func (d Dashboard) Archive(r *web.Request) *web.Response {
 	if !archived {
 		return web.Abort(http.StatusNotFound)
 	}
-	return web.RedirectRoute("archive").WithStatus(http.StatusSeeOther)
+	return web.NoContent()
 }

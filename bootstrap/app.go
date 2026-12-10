@@ -15,7 +15,6 @@ import (
 
 	"app/commands"
 	"app/database/migrations"
-	"app/resources"
 	"app/routes"
 )
 
@@ -28,7 +27,7 @@ func Options() laravel.Options {
 		},
 		Routes: laravel.Routes{
 			Web: func(route *routing.Router, _ *config.Config) {
-				routes.Web(route, homeTimezone)
+				routes.API(route, homeTimezone)
 			},
 			Health: "/up",
 		},
@@ -42,7 +41,6 @@ func Options() laravel.Options {
 				return next(r).WithHeader("Cache-Control", "no-store")
 			}))
 		},
-		Views:      resources.Views,
 		Drivers:    []db.Driver{sqlite.Driver},
 		Migrations: migrations.All,
 		Commands:   []laravel.Command{commands.CreateAccount{}},

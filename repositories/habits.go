@@ -15,8 +15,8 @@ type Habits struct {
 	OwnerID int64
 }
 
-func (repo Habits) ListActive(ctx context.Context) ([]models.Habit, error) {
-	return repo.active().OrderBy("id").Get(ctx)
+func (repo Habits) List(ctx context.Context) ([]models.Habit, error) {
+	return repo.owned().OrderBy("id").Get(ctx)
 }
 
 func (repo Habits) ListArchived(ctx context.Context) ([]models.Habit, error) {

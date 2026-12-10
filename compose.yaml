@@ -1,4 +1,11 @@
 services:
+  frontend:
+    build: ./frontend
+    depends_on:
+      - app
+    ports:
+      - "127.0.0.1:${LOOPLOG_PORT:-8000}:8080"
+
   app:
     build: .
     environment:
@@ -10,8 +17,6 @@ services:
       LOOPLOG_HOME_TIMEZONE: "${LOOPLOG_HOME_TIMEZONE:-Europe/Warsaw}"
       CACHE_STORE: memory
       LOG_CHANNEL: stderr
-    ports:
-      - "127.0.0.1:${LOOPLOG_PORT:-8000}:8000"
     volumes:
       - data:/app/storage
 

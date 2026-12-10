@@ -2,176 +2,167 @@ package feature_test
 
 import (
 	"net/http"
-	"net/url"
 	"path/filepath"
-	"regexp"
 	"testing"
 	"time"
 
-	"go.laravel.com/hash"
 	"go.laravel.com/laraveltest"
-	"go.laravel.com/model"
 
 	"app/bootstrap"
-	"app/models"
 	"app/tests"
 )
 
-func TestDailyEntryOpensFromTheCalendarAndReloadsAfterSaving(t *testing.T) {
-	client := tests.New(t).WithoutRedirects().TravelTo(time.Date(2030, 4, 1, 10, 0, 0, 0, time.UTC))
-	provisionOwner(client)
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	client.Post("/habits", habitName("Reading")).AssertRedirect("/")
-	client.Post("/habits", habitName("Skateboarding")).AssertRedirect("/")
-
-	const readingDay = "/habits/1/days/2030-04-01"
-	client.Get("/").AssertOK().AssertSeeHTML(`href="` + readingDay + `"`)
-	client.Get(readingDay).AssertOK().AssertSee("Reading").AssertSee("Monday, April 1, 2030").
-		AssertSeeHTML(`value="" selected`)
-	client.Post(readingDay, url.Values{"status": {"done"}, "note": {"Read chapter one."}}).
-		AssertStatus(http.StatusSeeOther).AssertRedirect("/")
-
-	client.Get("/").AssertOK().AssertSee("Monday, April 1, 2030 · Done").
-		AssertSee("Monday, April 1, 2030 · Unlogged")
-	client.Get(readingDay).AssertOK().AssertSeeHTML(`value="done" selected`).AssertSee("Read chapter one.")
-	client.Get("/habits/2/days/2030-04-01").AssertOK().AssertSeeHTML(`value="" selected`).
-		AssertDontSee("Read chapter one.")
+type entryJSON struct {
+	Habit            habitJSON `json:"habit"`
+	Date             string    `json:"date"`
+	CalendarStart    string    `json:"calendarStart"`
+	Status           string    `json:"status"`
+	Note             string    `json:"note"`
+	OriginalNoteHash string    `json:"originalNoteHash"`
+	ReadOnly         bool      `json:"readOnly"`
 }
 
-func TestDailyEntryFieldsCanBeEditedAndClearedIndependently(t *testing.T) {
-	client := tests.New(t).WithoutRedirects().TravelTo(time.Date(2030, 4, 1, 10, 0, 0, 0, time.UTC))
-	provisionOwner(client)
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	client.Post("/habits", habitName("Reading")).AssertRedirect("/")
-	const day = "/habits/1/days/2030-04-01"
-	const originalNote = "\nToo busy.\nTry again tomorrow. "
-	client.Post(day, url.Values{"status": {"missed"}, "note": {originalNote}}).AssertRedirect("/")
-	client.Get("/").AssertOK().AssertSee("Monday, April 1, 2030 · Didn’t do it · Has note").
-		AssertSeeHTML(`class="calendar-day missed"`)
-	editor := client.Get(day).AssertOK().AssertSeeHTML(`name="original_status" value="missed"`)
-	editor.AssertSeeHTML("<textarea id=\"note\" name=\"note\" rows=\"6\">\n" + originalNote + "</textarea>")
-	noteBaseline := regexp.MustCompile(`name="original_note_hash" value="([^"]+)"`).FindStringSubmatch(editor.Body)
-	if len(noteBaseline) != 2 {
-		t.Fatal("the editor did not include the note's original value fingerprint")
+const april1 = "/api/habits/1/days/2030-04-01"
+
+func saveEntry(client *laraveltest.Client, path string, fields map[string]any) {
+	client.PostJSON(path, fields).AssertStatus(http.StatusNoContent)
+}
+
+func assertEntry(t *testing.T, client *laraveltest.Client, path, status, note string, readOnly bool) entryJSON {
+	t.Helper()
+	entry := decode[entryJSON](t, client.Get(path).AssertOK().Body)
+	if entry.Status != status || entry.Note != note || entry.ReadOnly != readOnly {
+		t.Fatalf("unexpected entry at %s: %+v", path, entry)
 	}
-	originalNoteHash := noteBaseline[1]
-
-	client.Post(day, url.Values{
-		"status": {""}, "original_status": {"missed"},
-		"note": {"\r\nToo busy.\r\nTry again tomorrow. "}, "original_note_hash": {originalNoteHash},
-	}).AssertRedirect("/")
-	client.Get("/").AssertOK().AssertSee("Monday, April 1, 2030 · Unlogged · Has note").
-		AssertSeeHTML(`class="calendar-day unlogged"`)
-	client.Get(day).AssertOK().AssertSeeHTML(`value="" selected`).AssertSee("Try again tomorrow.")
-	client.Get(day).AssertOK().AssertSeeHTML(`name="original_note_hash" value="` + originalNoteHash + `"`)
-
-	client.Post("/habits/1/today/done", nil).AssertRedirect("/")
-	client.Post(day, url.Values{
-		"status": {""}, "original_status": {""},
-		"note": {"Read before breakfast."}, "original_note_hash": {originalNoteHash},
-	}).AssertRedirect("/")
-	client.Get(day).AssertOK().AssertSeeHTML(`value="done" selected`).AssertSee("Read before breakfast.")
-
-	client.Post(day, url.Values{"note": {""}}).AssertRedirect("/")
-	client.Post("/habits/1/rename", habitName("Morning reading")).AssertRedirect("/")
-	client.Get(day).AssertOK().AssertSee("Morning reading").AssertSeeHTML(`value="done" selected`).
-		AssertDontSee("Read before breakfast.")
-	client.Get("/").AssertOK().AssertSeeHTML(`class="calendar-day done"`).
-		AssertDontSee("Monday, April 1, 2030 · Done · Has note")
+	return entry
 }
 
-func TestDailyEntryWritesRespectTheHabitStartDateAndHomeTimezone(t *testing.T) {
-	client := tests.New(t, laraveltest.Env(map[string]string{"LOOPLOG_HOME_TIMEZONE": "Europe/Warsaw"})).
-		WithoutRedirects().TravelTo(time.Date(2030, 4, 1, 21, 50, 0, 0, time.UTC))
+func TestOwnerCanRecordDailyStatusAndNoteForOneHabit(t *testing.T) {
+	client := tests.New(t).WithoutRedirects().TravelTo(time.Date(2030, 4, 1, 10, 0, 0, 0, time.UTC))
 	provisionOwner(client)
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	client.Post("/habits", habitName("Reading")).AssertRedirect("/")
-	client.Travel(20 * time.Minute)
+	signIn(client)
+	createHabit(client, "Reading")
+	createHabit(client, "Skateboarding")
 
-	const start = "/habits/1/days/2030-04-01"
-	const today = "/habits/1/days/2030-04-02"
-	const beforeStart = "/habits/1/days/2030-03-31"
-	const future = "/habits/1/days/2030-04-03"
-	const invalid = "/habits/1/days/2030-04-31"
-	done := url.Values{"status": {"done"}}
-	client.Get("/").AssertOK().AssertSeeHTML(`href="` + start + `"`).AssertSeeHTML(`href="` + today + `"`).
-		AssertDontSee(beforeStart).AssertDontSee(future)
-	for _, path := range []string{beforeStart, future, invalid} {
+	if entry := assertEntry(t, client, april1, "", "", false); entry.Date != "2030-04-01" || entry.Habit.Name != "Reading" {
+		t.Fatalf("unexpected entry date or habit: %+v", entry)
+	}
+	saveEntry(client, april1, map[string]any{"status": "done", "note": "Read chapter one."})
+	assertEntry(t, client, april1, "done", "Read chapter one.", false)
+	assertEntry(t, client, "/api/habits/2/days/2030-04-01", "", "", false)
+	assertDayState(t, decode[calendarJSON](t, client.Get(readingCalendar).AssertOK().Body), "2030-04-01", "done", true, true)
+}
+
+func TestDailyStatusAndNoteCanBeChangedOrClearedIndependently(t *testing.T) {
+	client := tests.New(t).WithoutRedirects().TravelTo(time.Date(2030, 4, 1, 10, 0, 0, 0, time.UTC))
+	provisionOwner(client)
+	signIn(client)
+	createHabit(client, "Reading")
+
+	const originalNote = "  Try again tomorrow. \n Start with one page.  "
+	saveEntry(client, april1, map[string]any{"status": "missed", "note": originalNote})
+	assertDayState(t, decode[calendarJSON](t, client.Get(readingCalendar).AssertOK().Body), "2030-04-01", "missed", true, true)
+	first := assertEntry(t, client, april1, "missed", originalNote, false)
+	saveEntry(client, april1, map[string]any{
+		"status": nil, "note": originalNote, "original_status": first.Status, "original_note_hash": first.OriginalNoteHash,
+	})
+	stale := assertEntry(t, client, april1, "", originalNote, false)
+	assertDayState(t, decode[calendarJSON](t, client.Get(readingCalendar).AssertOK().Body), "2030-04-01", "unlogged", true, true)
+
+	client.Post("/api/habits/1/today/done", nil).AssertStatus(http.StatusNoContent)
+	saveEntry(client, april1, map[string]any{
+		"status": nil, "note": "Read before breakfast.", "original_status": nil, "original_note_hash": stale.OriginalNoteHash,
+	})
+	assertEntry(t, client, april1, "done", "Read before breakfast.", false)
+
+	saveEntry(client, april1, map[string]any{"note": ""})
+	client.PostJSON("/api/habits/1/rename", map[string]string{"name": "Morning reading"}).AssertStatus(http.StatusNoContent)
+	if entry := assertEntry(t, client, april1, "done", "", false); entry.Habit.Name != "Morning reading" {
+		t.Fatalf("entry lost its renamed habit: %+v", entry)
+	}
+	assertDayState(t, decode[calendarJSON](t, client.Get(readingCalendar).AssertOK().Body), "2030-04-01", "done", true, false)
+}
+
+func TestDailyEntriesRejectInvalidDatesAndStatuses(t *testing.T) {
+	client := tests.New(t).WithoutRedirects().TravelTo(time.Date(2030, 4, 1, 10, 0, 0, 0, time.UTC))
+	provisionOwner(client)
+	signIn(client)
+	createHabit(client, "Reading")
+	client.TravelTo(time.Date(2030, 4, 2, 10, 0, 0, 0, time.UTC))
+	signIn(client)
+
+	days := []string{"2030-03-31", "2030-04-03", "2030-02-31", "invalid"}
+	for _, date := range days {
+		path := "/api/habits/1/days/" + date
 		client.Get(path).AssertNotFound()
-		client.Post(path, done).AssertNotFound()
+		client.PostJSON(path, map[string]string{"status": "done"}).AssertNotFound()
 	}
+	const today = "/api/habits/1/days/2030-04-02"
+	client.PostJSON(today, map[string]string{"status": "invalid", "note": "Draft note"}).AssertStatus(http.StatusUnprocessableEntity)
+	assertEntry(t, client, today, "", "", false)
 
-	client.Post(today, url.Values{"status": {"maybe"}, "note": {"Draft note"}}).
-		AssertStatus(http.StatusUnprocessableEntity).AssertSee("Draft note")
-	client.Get(today).AssertOK().AssertSeeHTML(`value="" selected`).AssertDontSee("Draft note")
-	client.Post(start, done).AssertRedirect("/")
-	client.Post(today, done).AssertRedirect("/")
-	client.Get("/").AssertOK().AssertSee("Monday, April 1, 2030 · Done").AssertSee("Tuesday, April 2, 2030 · Done")
+	saveEntry(client, april1, map[string]any{"status": "done"})
+	saveEntry(client, today, map[string]any{"status": "done"})
+	calendar := decode[calendarJSON](t, client.Get(readingCalendar).AssertOK().Body)
+	assertDayState(t, calendar, "2030-03-31", "before-start", false, false)
+	assertDayState(t, calendar, "2030-04-01", "done", true, false)
+	assertDayState(t, calendar, "2030-04-02", "done", true, false)
+	assertDayState(t, calendar, "2030-04-03", "future", false, false)
 }
 
-func TestDayEditingAndQuickCheckInRequireTheHabitOwnerAndSameOrigin(t *testing.T) {
+func TestDailyEntriesAndQuickCheckInRequireTheOwnerAndSameOrigin(t *testing.T) {
 	client := tests.New(t).WithoutRedirects().TravelTo(time.Date(2030, 4, 1, 10, 0, 0, 0, time.UTC))
 	provisionOwner(client)
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	client.Post("/habits", habitName("Private reading")).AssertRedirect("/")
-	const edit = "/habits/1/days/2030-04-01"
-	const quick = "/habits/1/today/done"
-	note := url.Values{"note": {"Private entry"}}
-	client.Post(edit, note).AssertRedirect("/")
-	crossOrigin := client.WithHeader("Sec-Fetch-Site", "cross-site").WithHeader("Origin", "http://other.example.test")
-	crossOrigin.Post(edit, url.Values{"note": {"Cross-origin entry"}}).AssertForbidden()
-	crossOrigin.Post(quick, nil).AssertForbidden()
+	signIn(client)
+	createHabit(client, "Private reading")
+	const quick = "/api/habits/1/today/done"
+	note := map[string]any{"note": "Private entry"}
+	saveEntry(client, april1, note)
+	crossOrigin(client).PostJSON(april1, map[string]string{"note": "Cross-origin entry"}).AssertForbidden()
+	crossOrigin(client).Post(quick, nil).AssertForbidden()
 
-	client.Post("/logout", nil).AssertRedirect("/login")
-	client.Get(edit).AssertRedirect("/login")
-	client.Post(edit, note).AssertRedirect("/login")
-	client.Post(quick, nil).AssertRedirect("/login")
-
-	ctx := client.Context()
-	password, err := hash.Make(ctx, testPassword)
-	if err != nil {
-		t.Fatal(err)
-	}
-	other := models.User{Email: "other@example.test", Password: password}
-	if err := model.Create(ctx, &other); err != nil {
-		t.Fatal(err)
-	}
-	client.Post("/login", url.Values{"email": {other.Email}, "password": {testPassword}}).AssertRedirect("/")
-	client.Get(edit).AssertNotFound()
-	client.Post(edit, url.Values{"note": {"Other account’s edit"}}).AssertNotFound()
+	signOut(client)
+	client.Get(april1).AssertStatus(http.StatusUnauthorized)
+	client.PostJSON(april1, note).AssertStatus(http.StatusUnauthorized)
+	client.Post(quick, nil).AssertStatus(http.StatusUnauthorized)
+	otherUser(t, client)
+	client.Get(april1).AssertNotFound()
+	client.PostJSON(april1, note).AssertNotFound()
 	client.Post(quick, nil).AssertNotFound()
 
-	client.Post("/logout", nil).AssertRedirect("/login")
-	client.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	client.Get(edit).AssertOK().AssertSee("Private entry").AssertSeeHTML(`value="" selected`)
+	signOut(client)
+	signIn(client)
+	assertEntry(t, client, april1, "", "Private entry", false)
 }
 
-func TestSavedEntryDatesStayFixedAfterChangingTheHomeTimezone(t *testing.T) {
-	// Both app instances share only this test's on-disk database.
+func appsWithSharedDatabase(t *testing.T) func(string, time.Time) *laraveltest.Client {
 	databaseURL := "sqlite:" + filepath.Join(t.TempDir(), "looplog.sqlite")
-	instant := time.Date(2030, 4, 1, 22, 10, 0, 0, time.UTC)
-	appInTimezone := func(zone string) *laraveltest.Client {
+	return func(zone string, instant time.Time) *laraveltest.Client {
 		return laraveltest.New(t, bootstrap.Options(), laraveltest.Env(map[string]string{
 			"APP_ENV": "testing", "DATABASE_URL": databaseURL, "LOOPLOG_HOME_TIMEZONE": zone,
 		})).WithoutRedirects().TravelTo(instant)
 	}
-	warsaw := appInTimezone("Europe/Warsaw")
+}
+
+func TestSavedEntryDatesStayFixedAfterChangingTheHomeTimezone(t *testing.T) {
+	instant := time.Date(2030, 4, 1, 22, 10, 0, 0, time.UTC)
+	appInTimezone := appsWithSharedDatabase(t)
+	warsaw := appInTimezone("Europe/Warsaw", instant)
 	warsaw.Command("migrate --force").AssertSuccessful()
 	provisionOwner(warsaw)
-	warsaw.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	warsaw.Post("/habits", habitName("Reading")).AssertRedirect("/")
-	const savedDay = "/habits/1/days/2030-04-02"
-	warsaw.Post(savedDay, url.Values{"note": {"Written in Warsaw"}}).AssertRedirect("/")
-	warsaw.Post("/habits/1/today/done", nil).AssertRedirect("/")
+	signIn(warsaw)
+	createHabit(warsaw, "Reading")
+	const savedDay = "/api/habits/1/days/2030-04-02"
+	saveEntry(warsaw, savedDay, map[string]any{"note": "Written in Warsaw"})
+	warsaw.Post("/api/habits/1/today/done", nil).AssertStatus(http.StatusNoContent)
 
-	losAngeles := appInTimezone("America/Los_Angeles")
-	losAngeles.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	losAngeles.Get("/").AssertOK().AssertSee("Tuesday, April 2, 2030 · Done · Future date · Has note").
-		AssertDontSee(savedDay)
-	losAngeles.Post("/habits/1/today/done", nil).AssertNotFound()
-	losAngeles.Post(savedDay, url.Values{"note": {"Future update"}}).AssertNotFound()
+	losAngeles := appInTimezone("America/Los_Angeles", instant)
+	signIn(losAngeles)
+	assertDayState(t, decode[calendarJSON](t, losAngeles.Get(readingCalendar).AssertOK().Body), "2030-04-02", "done", false, true)
+	losAngeles.Post("/api/habits/1/today/done", nil).AssertNotFound()
+	losAngeles.PostJSON(savedDay, map[string]string{"note": "Future update"}).AssertNotFound()
 
-	losAngeles.Travel(10 * time.Hour).Get(savedDay).AssertRedirect("/login")
-	losAngeles.Post("/login", credentials(testPassword)).AssertRedirect("/")
-	losAngeles.Get(savedDay).AssertOK().AssertSeeHTML(`value="done" selected`).AssertSee("Written in Warsaw")
+	losAngeles.Travel(10 * time.Hour).Get(savedDay).AssertStatus(http.StatusUnauthorized)
+	signIn(losAngeles)
+	assertEntry(t, losAngeles, savedDay, "done", "Written in Warsaw", false)
 }

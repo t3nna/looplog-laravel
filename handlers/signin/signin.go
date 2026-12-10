@@ -1,7 +1,6 @@
 package signin
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -27,10 +26,6 @@ func (f *credentials) Rules() validation.Rules {
 	)
 }
 
-func Show(_ *web.Request) *web.Response {
-	return web.View("login", nil)
-}
-
 func Store(r *web.Request) *web.Response {
 	// Match the console password prompt, which trims surrounding whitespace.
 	r.Transform(func(field string, value any) any {
@@ -45,11 +40,7 @@ func Store(r *web.Request) *web.Response {
 	})
 	form, err := r.Validate[credentials]()
 	if err != nil {
-		var invalid *web.InputError
-		if !errors.As(err, &invalid) {
-			return web.Fail(err)
-		}
-		return web.View("login", nil).WithErrors(invalid).WithStatus(http.StatusUnprocessableEntity)
+		return web.Fail(err)
 	}
 
 	user, err := auth.Validate[models.User](r, form.Email, form.Password)
@@ -57,9 +48,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if user == nil {
-		return web.View("login", form.Email).
-			WithError("email", "The email address or password is incorrect.").
-			WithStatus(http.StatusUnprocessableEntity)
+		return web.Abortf(http.StatusUnprocessableEntity, "The email address or password is incorrect.")
 	}
 
 	cookie, err := issueCookie(r, user)
@@ -67,7 +56,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("dashboard").WithStatus(http.StatusSeeOther).WithCookie(cookie)
+	return web.NoContent().WithCookie(cookie)
 }
 
 func Destroy(r *web.Request) *web.Response {
@@ -75,5 +64,5 @@ func Destroy(r *web.Request) *web.Response {
 	cookie.MaxAge = -1
 	cookie.Expires = time.Unix(1, 0)
 
-	return web.RedirectRoute("login").WithStatus(http.StatusSeeOther).WithCookie(cookie)
+	return web.NoContent().WithCookie(cookie)
 }

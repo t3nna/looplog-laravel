@@ -16,6 +16,9 @@ A **Habit** the user has stopped tracking. Its recorded history is available in 
 **Habit calendar**  
 A grid of days that shows recorded progress for one **Habit**.
 
+**Activity calendar**  
+A grid of days that shows the share of tracked **Habits** the user marked **Done** on each day. A habit counts from its **Habit start date** through its archive date, inclusive.
+
 **Daily entry**  
 A record for one **Habit** on one day. It can contain a **Daily status**, a **Daily note**, or both.
 

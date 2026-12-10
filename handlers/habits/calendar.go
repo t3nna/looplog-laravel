@@ -26,22 +26,22 @@ type calendarWindow struct {
 }
 
 type habitCalendar struct {
-	models.Habit
-	Days          []calendarDay
-	StatusOptions []dailyStatusOption
-	Caption       string
-	EarlierStart  string
-	LaterStart    string
-	DayWindow     string
-	ShowLatest    bool
+	Habit        habitSummary  `json:"habit"`
+	Today        date.Date     `json:"today"`
+	Days         []calendarDay `json:"days"`
+	Caption      string        `json:"caption"`
+	EarlierStart string        `json:"earlierStart"`
+	LaterStart   string        `json:"laterStart"`
+	Start        date.Date     `json:"start"`
+	ShowLatest   bool          `json:"showLatest"`
 }
 
 type calendarDay struct {
-	Date    date.Date
-	Label   string
-	State   string
-	CanOpen bool
-	HasNote bool
+	Date    date.Date `json:"date"`
+	Label   string    `json:"label"`
+	State   string    `json:"state"`
+	CanOpen bool      `json:"canOpen"`
+	HasNote bool      `json:"hasNote"`
 }
 
 type dailyStatusOption struct {
@@ -115,10 +115,11 @@ func (w calendarWindow) calendar(habit models.Habit, latest calendarWindow, entr
 		label = "12-week window"
 	}
 	calendar := habitCalendar{
-		Habit:         habit,
-		Days:          w.days(habit, entries),
-		StatusOptions: dailyStatusOptions,
-		Caption:       label + " · " + w.start.Format("Jan 2, 2006") + " – " + w.end().Format("Jan 2, 2006"),
+		Habit:   summarize(habit),
+		Today:   w.today,
+		Days:    w.days(habit, entries),
+		Start:   w.start,
+		Caption: label + " · " + w.start.Format("Jan 2, 2006") + " – " + w.end().Format("Jan 2, 2006"),
 	}
 	if habit.StartDate.Before(w.start) {
 		calendar.EarlierStart = w.start.AddDays(-calendarDays).String()
@@ -159,9 +160,7 @@ func (d Dashboard) Calendar(r *web.Request) *web.Response {
 	for _, entry := range entries {
 		entriesByDate[entry.EntryDate] = entry
 	}
-	calendar := window.calendar(habit, latest, entriesByDate)
-	calendar.DayWindow = window.start.String()
-	return web.View("habit_history", calendar)
+	return web.JSON(window.calendar(habit, latest, entriesByDate))
 }
 
 func latestHabitWindow(r *web.Request, repo repositories.Habits, habit models.Habit, today date.Date) (calendarWindow, error) {

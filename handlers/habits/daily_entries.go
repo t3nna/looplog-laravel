@@ -2,13 +2,11 @@ package habits
 
 import (
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
 	"go.laravel.com/date"
-	"go.laravel.com/urls"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -51,26 +49,13 @@ func (f entryForm) changes() repositories.EntryChanges {
 }
 
 type entryPage struct {
-	entryTarget
-	Back             entryBackLink
-	StatusOptions    []dailyStatusOption
-	Status           models.DailyStatus
-	Note             string
-	OriginalStatus   models.DailyStatus
-	OriginalNoteHash string
-}
-
-type entryBackLink struct {
-	URL   string
-	Label string
-}
-
-func (p entryPage) DateLabel() string {
-	return p.Day.Format(calendarDateFormat)
-}
-
-func (p entryPage) StatusLabel() string {
-	return calendarStatus(p.Status).Label
+	Habit            habitSummary       `json:"habit"`
+	Date             date.Date          `json:"date"`
+	CalendarStart    string             `json:"calendarStart"`
+	Status           models.DailyStatus `json:"status"`
+	Note             string             `json:"note"`
+	OriginalNoteHash string             `json:"originalNoteHash"`
+	ReadOnly         bool               `json:"readOnly"`
 }
 
 func (d Dashboard) EditEntry(r *web.Request) *web.Response {
@@ -81,7 +66,7 @@ func (d Dashboard) EditEntry(r *web.Request) *web.Response {
 	if target.Habit.ArchivedOn == nil && !target.editable() {
 		return web.Abort(http.StatusNotFound)
 	}
-	return target.render(r, entryForm{}, nil)
+	return target.show(r)
 }
 
 func (d Dashboard) SaveEntry(r *web.Request) *web.Response {
@@ -95,11 +80,7 @@ func (d Dashboard) SaveEntry(r *web.Request) *web.Response {
 
 	form, err := r.Validate[entryForm]()
 	if err != nil {
-		var invalid *web.InputError
-		if !errors.As(err, &invalid) {
-			return web.Fail(err)
-		}
-		return target.render(r, form, invalid)
+		return web.Fail(err)
 	}
 	return target.save(r, form.changes())
 }
@@ -142,32 +123,21 @@ func (target entryTarget) editable() bool {
 	return target.Habit.ArchivedOn == nil && dayIsEligible(target.Day, target.Habit.StartDate, target.today)
 }
 
-func (target entryTarget) backLink(r *web.Request, latest calendarWindow) (entryBackLink, error) {
+func (target entryTarget) calendarStart(r *web.Request, latest calendarWindow) string {
 	window := latest.containing(target.Day)
-	pinned := window.start != latest.start
 	if start := r.URL.Query().Get("start"); start != "" {
 		selected, ok := latest.selectWindow(start, target.Habit.StartDate)
 		if ok && !target.Day.Before(selected.start) && !target.Day.After(selected.end()) {
-			window, pinned = selected, true
+			return selected.start.String()
 		}
 	}
-	if !pinned && target.Habit.ArchivedOn == nil {
-		link, err := urls.Route(r, "dashboard")
-		return entryBackLink{URL: link, Label: "Back to my habits"}, err
+	if window.start != latest.start {
+		return window.start.String()
 	}
-	params := []any{"habit", target.Habit.ID}
-	if pinned {
-		params = append(params, "start", window.start)
-	}
-	link, err := urls.Route(r, "habit.calendar", params...)
-	return entryBackLink{URL: link, Label: "Back to calendar"}, err
+	return ""
 }
 
 func (target entryTarget) save(r *web.Request, changes repositories.EntryChanges) *web.Response {
-	back, err := target.backLink(r, latestWindow(target.today))
-	if err != nil {
-		return web.Fail(err)
-	}
 	saved, err := target.repo.SaveEntry(r, target.Habit.ID, target.Day, changes)
 	if err != nil {
 		return web.Fail(err)
@@ -175,10 +145,10 @@ func (target entryTarget) save(r *web.Request, changes repositories.EntryChanges
 	if !saved {
 		return web.Abort(http.StatusNotFound)
 	}
-	return web.Redirect(back.URL).WithStatus(http.StatusSeeOther)
+	return web.NoContent()
 }
 
-func (target entryTarget) render(r *web.Request, form entryForm, invalid *web.InputError) *web.Response {
+func (target entryTarget) show(r *web.Request) *web.Response {
 	entry, err := target.repo.Entry(r, target.Habit.ID, target.Day)
 	if err != nil {
 		return web.Fail(err)
@@ -191,41 +161,16 @@ func (target entryTarget) render(r *web.Request, form entryForm, invalid *web.In
 	if err != nil {
 		return web.Fail(err)
 	}
-	back, err := target.backLink(r, latest)
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	page := entryPage{
-		entryTarget:   target,
-		Back:          back,
-		StatusOptions: dailyStatusOptions,
-		Status:        valueOrEmpty(entry.Status),
-		Note:          noteText(entry.Note),
-	}
-	if archived {
-		return web.View("daily_entry", page)
-	}
-
-	page.OriginalStatus = page.Status
-	page.OriginalNoteHash = noteHash(page.Note)
-	if form.Status.Present {
-		page.Status = valueOrEmpty(form.Status.Value)
-	}
-	if form.Note.Present {
-		page.Note = noteText(form.Note.Value)
-	}
-	if form.OriginalStatus.Present {
-		page.OriginalStatus = valueOrEmpty(form.OriginalStatus.Value)
-	}
-	if form.OriginalNoteHash != "" {
-		page.OriginalNoteHash = form.OriginalNoteHash
-	}
-	response := web.View("daily_entry", page)
-	if invalid != nil {
-		return response.WithErrors(invalid).WithStatus(http.StatusUnprocessableEntity)
-	}
-	return response
+	note := noteText(entry.Note)
+	return web.JSON(entryPage{
+		Habit:            summarize(target.Habit),
+		Date:             target.Day,
+		CalendarStart:    target.calendarStart(r, latest),
+		Status:           valueOrEmpty(entry.Status),
+		Note:             note,
+		OriginalNoteHash: noteHash(note),
+		ReadOnly:         archived,
+	})
 }
 
 func valueOrEmpty[T ~string](value *T) T {

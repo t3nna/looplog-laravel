@@ -11,9 +11,9 @@ import (
 	"app/models"
 )
 
-func (repo Habits) ActiveEntriesBetween(ctx context.Context, start, end date.Date) ([]models.DailyEntry, error) {
-	return model.Query[models.DailyEntry]().WhereIn("habit_id", repo.active().Select("id")).
-		WhereBetween("entry_date", start, end).Get(ctx)
+func (repo Habits) RecordedStatusesBetween(ctx context.Context, start, end date.Date) ([]models.DailyEntry, error) {
+	return repo.entries().Select("habit_id", "entry_date", "status").WhereNotNull("status").
+		WhereBetween("entry_date", start, end).Get[models.DailyEntry](ctx)
 }
 
 func (repo Habits) HabitEntriesBetween(ctx context.Context, habitID int64, start, end date.Date) ([]models.DailyEntry, error) {
