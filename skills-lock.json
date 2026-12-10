@@ -1,5 +1,12 @@
 {
   "skills": {
+    "apple-design": {
+      "commit": "d015dc8de6ef9c2e88bf8fa996d732611b975e0d",
+      "computedHash": "2d5afdf2c848be95fc57dcbc0424d862bd9f8aabfa6a06c3c3b868e5978f27a6",
+      "skillPath": "SKILL.md",
+      "source": "dickwu/apple-design-skill",
+      "sourceType": "github"
+    },
     "ask-matt": {
       "commit": "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e",
       "computedHash": "e653ea2535f029528ffbc15f3380a530b860c330dcae274199b4132b2adcd877",
