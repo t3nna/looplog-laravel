@@ -17,9 +17,65 @@
     </header>
     <main class="shell dashboard">
         <h1>My habits</h1>
+        <form class="card habit-form" method="post" action="/habits">
+            <div class="field">
+                <label for="new-habit">New habit name</label>
+                <input id="new-habit" name="name" value="{{if not .RenameID}}{{.AttemptedName}}{{end}}" required>
+            </div>
+            <button type="submit">Create habit</button>
+            {{if not .RenameID}}
+                {{with error "name"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+            {{end}}
+        </form>
+        {{range .Habits}}
+        <section class="card habit-card" aria-labelledby="habit-{{.ID}}">
+            <header>
+                <h2 id="habit-{{.ID}}">{{.Name}}</h2>
+                <p class="habit-meta">Started <time datetime="{{.StartDate}}">{{.StartDate}}</time></p>
+            </header>
+            <figure class="habit-calendar" aria-labelledby="calendar-{{.ID}}">
+                <figcaption class="habit-meta" id="calendar-{{.ID}}">
+                    Latest {{$.Weeks}} weeks · {{$.WindowStart}} – {{$.WindowEnd}}
+                </figcaption>
+                <ol class="calendar-days" role="list">
+                    {{range .Days}}
+                    <li>
+                        <time datetime="{{.Date}}" title="{{.Label}}" class="calendar-day {{.State}}">
+                            <span class="day-date" aria-hidden="true">
+                                <span class="day-month">{{.Date.Format "Jan"}}</span>
+                                <span>{{.Date.Day}}</span>
+                            </span>
+                            <span class="visually-hidden">{{.Label}}</span>
+                        </time>
+                    </li>
+                    {{end}}
+                </ol>
+                <ul class="calendar-legend" role="list" aria-label="Day states">
+                    <li><span class="unlogged" aria-hidden="true"></span> Unlogged</li>
+                    <li><span class="before-start" aria-hidden="true"></span> Before habit started</li>
+                    <li><span class="future" aria-hidden="true"></span> Future date</li>
+                </ul>
+            </figure>
+            {{ $editing := eq $.RenameID .ID }}
+            <details class="rename-habit"{{if $editing}} open{{end}}>
+                <summary>Rename<span class="visually-hidden"> {{.Name}}</span></summary>
+                <form class="habit-form" method="post" action="/habits/{{.ID}}/rename">
+                    <div class="field">
+                        <label for="rename-habit-{{.ID}}">New name</label>
+                        <input id="rename-habit-{{.ID}}" name="name" value="{{if $editing}}{{$.AttemptedName}}{{else}}{{.Name}}{{end}}" required>
+                    </div>
+                    <button class="secondary" type="submit">Save name</button>
+                    {{if $editing}}
+                        {{with error "name"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+                    {{end}}
+                </form>
+            </details>
+        </section>
+        {{else}}
         <div class="card empty-state">
             <p>Your habits will appear here.</p>
         </div>
+        {{end}}
     </main>
 </body>
 </html>

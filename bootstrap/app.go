@@ -2,12 +2,15 @@ package bootstrap
 
 import (
 	"net/http"
+	"time"
+	_ "time/tzdata" // Keep IANA timezones available in the slim container.
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/middleware"
+	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -17,9 +20,16 @@ import (
 )
 
 func Options() laravel.Options {
+	defaultHomeTimezone, _ := time.LoadLocation("Europe/Warsaw")
+	homeTimezone := defaultHomeTimezone
 	return laravel.Options{
+		Configure: func(_ *config.Config, env *config.Env) {
+			homeTimezone = env.Value("LOOPLOG_HOME_TIMEZONE", defaultHomeTimezone, time.LoadLocation)
+		},
 		Routes: laravel.Routes{
-			Web:    routes.Web,
+			Web: func(route *routing.Router, _ *config.Config) {
+				routes.Web(route, homeTimezone)
+			},
 			Health: "/up",
 		},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {

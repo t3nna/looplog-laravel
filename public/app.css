@@ -98,3 +98,125 @@ button.secondary:hover { background: #f5f7f2; }
 }
 
 .empty-state p { margin: 0; }
+
+.dashboard > .card { margin-bottom: 1rem; }
+
+.habit-card h2 {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.habit-meta {
+    margin: 0;
+    color: #536258;
+    font-size: .875rem;
+}
+
+.habit-calendar { margin: 0; }
+
+.calendar-days {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(1.4rem, 2.25rem);
+    grid-template-rows: repeat(7, auto);
+    gap: clamp(2px, .7vw, 5px);
+    padding: 0;
+    margin: .625rem 0;
+    list-style: none;
+    overflow-x: auto;
+}
+
+.calendar-day {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border: 1px solid #dfe5dc;
+    border-radius: .25rem;
+    color: #536258;
+    background: #f5f7f4;
+    font-size: clamp(.625rem, 2.5vw, .75rem);
+    font-variant-numeric: tabular-nums;
+}
+
+.day-date {
+    display: grid;
+    justify-items: center;
+    line-height: 1;
+}
+
+.day-month { font-size: .75em; }
+
+.unlogged {
+    border-color: #9fae9f;
+    background: #e0eadf;
+    color: #233027;
+}
+
+.future {
+    border-style: dashed;
+    border-color: #a4afa4;
+    background: white;
+}
+
+.calendar-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem .875rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: .875rem;
+}
+
+.calendar-legend li {
+    display: flex;
+    align-items: center;
+    gap: .375rem;
+}
+
+.calendar-legend span {
+    width: .875rem;
+    height: .875rem;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: .2rem;
+}
+
+.calendar-legend .before-start {
+    background: #f5f7f4;
+    border-color: #dfe5dc;
+}
+
+.calendar-legend .future { border-style: dashed; }
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.habit-form {
+    display: grid;
+    gap: .75rem;
+}
+
+.rename-habit summary {
+    width: fit-content;
+    color: #27563e;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.rename-habit .habit-form { margin-top: .75rem; }
+
+@media (min-width: 32rem) {
+    .habit-form {
+        grid-template-columns: minmax(0, 24rem) max-content;
+        align-items: end;
+    }
+
+    .habit-form .form-error { grid-column: 1 / -1; }
+}

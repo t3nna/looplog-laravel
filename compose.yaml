@@ -7,6 +7,7 @@ services:
       APP_KEY: "${APP_KEY:?Set APP_KEY in .env before running Compose}"
       APP_URL: "http://127.0.0.1:${LOOPLOG_PORT:-8000}"
       DATABASE_URL: "sqlite:storage/looplog.sqlite"
+      LOOPLOG_HOME_TIMEZONE: "${LOOPLOG_HOME_TIMEZONE:-Europe/Warsaw}"
       CACHE_STORE: memory
       LOG_CHANNEL: stderr
     ports:

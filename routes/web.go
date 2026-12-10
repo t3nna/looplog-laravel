@@ -1,16 +1,17 @@
 package routes
 
 import (
+	"time"
+
 	"go.laravel.com/auth"
-	"go.laravel.com/config"
 	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
-	"go.laravel.com/web"
 
+	"app/handlers/habits"
 	"app/handlers/signin"
 )
 
-func Web(route *routing.Router, _ *config.Config) {
+func Web(route *routing.Router, homeTimezone *time.Location) {
 	route.
 		Get("/login", signin.Show).
 		Name("login")
@@ -19,9 +20,10 @@ func Web(route *routing.Router, _ *config.Config) {
 		Post("/login", signin.Store)
 	route.
 		Post("/logout", signin.Destroy).Name("logout")
-	route.Middleware(auth.Via(signin.User)).
-		Get("/", func(*web.Request) *web.Response {
-			return web.View("dashboard", nil)
-		}).
-		Name("dashboard")
+	dashboard := habits.Dashboard{HomeTimezone: homeTimezone}
+	route.Middleware(auth.Via(signin.User)).Group(func(route *routing.Router) {
+		route.Get("/", dashboard.Show).Name("dashboard")
+		route.Post("/habits", dashboard.Create)
+		route.Post("/habits/{habit}/rename", dashboard.Rename)
+	})
 }

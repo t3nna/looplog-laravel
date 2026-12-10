@@ -8,5 +8,6 @@
 !handlers/
 !models/
 !public/
+!repositories/
 !resources/
 !routes/

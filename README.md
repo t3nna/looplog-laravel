@@ -1,6 +1,6 @@
 # Looplog
 
-Looplog is a private habit tracker built with the official Laravel Go v0.3.0 starter. This version sets up the local app and private sign-in.
+Looplog is a private habit tracker built with the official Laravel Go v0.3.0 starter. Sign in to create and rename habits and see a 12-week calendar for each one.
 
 ## Run locally
 
@@ -19,6 +19,16 @@ The first command creates the local application key without overwriting an exist
 The account command prompts for your email address and hides the password as you type. Open [Looplog](http://127.0.0.1:8000) and sign in. The browser stays signed in for one hour.
 
 Compose publishes the app to the Mac’s loopback interface and stores the SQLite database in the `data` volume. Use `docker compose down` to stop the app and preserve the data. To use a different local port, add `LOOPLOG_PORT` to your local `.env` file.
+
+If you already set up your account, rebuild, run migrations, and start the updated app with the same `.env` and data volume.
+
+```sh
+BUILDX_GIT_INFO=0 BUILDX_GIT_LABELS=0 docker compose build
+docker compose run --rm app migrate --force
+docker compose up -d --no-build
+```
+
+Looplog uses `Europe/Warsaw` for new habit start dates and the current calendar week. Set `LOOPLOG_HOME_TIMEZONE` in your local `.env` to use another IANA timezone. Each calendar starts on Monday and includes the current week.
 
 ## Test
 
