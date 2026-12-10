@@ -18,7 +18,7 @@ The first command creates the local application key without overwriting an exist
 
 The account command prompts for your email address and hides the password as you type. Open [Looplog](http://127.0.0.1:8000) and sign in. The browser stays signed in for one hour.
 
-Compose runs two services. `frontend` builds and serves the React SPA and forwards `/api` on the same origin. `app` runs the Laravel Go API and stores the SQLite database in the existing `data` volume. Compose publishes the frontend on the Mac’s loopback interface. Use `docker compose down` to stop both services and preserve the data. To use a different local port, add `LOOPLOG_PORT` to your local `.env` file.
+Compose runs two services. `frontend` builds from `frontend/`, serves the React SPA, and forwards `/api` on the same origin. `app` builds the Laravel Go API from `api/` and stores the SQLite database in the existing `data` volume. Compose publishes the frontend on the Mac’s loopback interface. Use `docker compose down` to stop both services and preserve the data. To use a different local port, add `LOOPLOG_PORT` to your local `.env` file.
 
 If you already set up your account, rebuild, run migrations, and start the updated app with the same `.env` and data volume.
 
@@ -32,10 +32,10 @@ Looplog uses `Europe/Warsaw` for new habit start dates and the current calendar 
 
 ## Test
 
-With Go 1.27 or newer installed, run the Laravel API tests against isolated SQLite databases. With Node.js 24 installed, install the frontend dependencies and verify the production build.
+From the project directory, run the Laravel API tests against isolated SQLite databases with Go 1.27 or newer. Use Node.js 24 to install the frontend dependencies and verify the production build.
 
 ```sh
-GOVCS='*:off' GOPROXY=https://proxy.golang.org GOFLAGS=-buildvcs=false go test ./...
+(cd api && GOVCS='*:off' GOPROXY=https://proxy.golang.org GOFLAGS=-buildvcs=false go test ./...)
 npm ci --prefix frontend
 npm run build --prefix frontend
 ```

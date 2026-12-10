@@ -7,7 +7,7 @@ services:
       - "127.0.0.1:${LOOPLOG_PORT:-8000}:8080"
 
   app:
-    build: .
+    build: ./api
     environment:
       APP_NAME: Looplog
       APP_ENV: production
